@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import './App.css'
 import { Canvas, type Tool, type View, fitView } from './Canvas'
 import { type Drawing, type Shape, drawingBounds, emptyDrawing, moveShape, newId } from './model'
+import { AiPanel } from './AiPanel'
 import { PropertiesPanel } from './PropertiesPanel'
 import { downloadDrawing, loadAutosave, readDrawingFile, saveAutosave } from './storage'
 
@@ -23,6 +24,8 @@ export default function App() {
   const [view, setView] = useState<View>({ x: -20, y: -20, scale: 3 })
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Ritningen innan AI:n ersatte den, så att du kan ångra.
+  const [beforeAi, setBeforeAi] = useState<Drawing | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const canvasBox = useRef<HTMLDivElement>(null)
 
@@ -183,7 +186,25 @@ export default function App() {
             {cursor ? `X ${cursor.x}  Y ${cursor.y} mm` : 'Scrolla för att zooma, dra i bakgrunden för att flytta vyn'}
           </div>
         </div>
-        <PropertiesPanel
+        <aside className="sidebar">
+          <AiPanel
+            canUndo={beforeAi !== null}
+            onConstructed={(d) => {
+              setBeforeAi(drawing)
+              setDrawing(d)
+              setSelectedId(null)
+              setTool('select')
+              fit(d)
+            }}
+            onUndo={() => {
+              if (!beforeAi) return
+              setDrawing(beforeAi)
+              setSelectedId(null)
+              fit(beforeAi)
+              setBeforeAi(null)
+            }}
+          />
+          <PropertiesPanel
           key={selectedId ?? 'none'}
           drawing={drawing}
           selected={selected}
@@ -195,7 +216,8 @@ export default function App() {
             setTool('select')
           }}
           onRename={(name) => setDrawing((d) => ({ ...d, name: name.trim() || 'Namnlös ritning' }))}
-        />
+          />
+        </aside>
       </main>
     </div>
   )

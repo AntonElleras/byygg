@@ -17,7 +17,7 @@ interface Props {
 export function PropertiesPanel({ drawing, selected, onChange, onDelete, onDuplicate, onSelect, onRename }: Props) {
   if (!selected) {
     return (
-      <aside className="panel">
+      <section className="panel">
         <TextField label="Ritningens namn" value={drawing.name} onCommit={onRename} />
         <h2>Delar ({drawing.shapes.length})</h2>
         {drawing.shapes.length === 0 ? (
@@ -37,7 +37,7 @@ export function PropertiesPanel({ drawing, selected, onChange, onDelete, onDupli
             ))}
           </ul>
         )}
-      </aside>
+      </section>
     )
   }
 
@@ -45,7 +45,7 @@ export function PropertiesPanel({ drawing, selected, onChange, onDelete, onDupli
   const set = (patch: Partial<Shape>) => onChange({ ...s, ...patch } as Shape)
 
   return (
-    <aside className="panel">
+    <section className="panel">
       <h2>{TYPE_LABEL[s.type]}</h2>
       <TextField label="Namn" value={s.name} placeholder="t.ex. Bottenplatta" onCommit={(name) => set({ name })} />
       <TextField
@@ -100,7 +100,7 @@ export function PropertiesPanel({ drawing, selected, onChange, onDelete, onDupli
         </button>
       </div>
       <p className="hint">Tips: dra delen på ritytan för att flytta den. Delete tar bort, Esc avmarkerar.</p>
-    </aside>
+    </section>
   )
 }
 
