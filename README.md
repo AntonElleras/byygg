@@ -4,10 +4,12 @@ Ett ritverktyg för ingenjörsritningar där AI:n kan konstruera åt dig, och d�
 
 ## Plan
 
-1. **Ritverktyget, utan AI.** Rita rektanglar, cirklar och linjer i millimeter, ändra mått, namn och material, samt spara och öppna ritningar. *(klart)*
-2. **AI:n konstruerar åt dig.** Skriv en kort beskrivning eller klistra in en hel plan, så väljer AI:n mått och material och ritar. *(klart)*
-3. **Prata vidare och ändra.** AI:n ändrar bara det du ber om. Du kan ångra och se historik.
-4. **Materiallista och kostnad.** En materiallista och en kostnadsuppskattning tas fram ur ritningen, och du kan exportera till PDF/DXF.
+1. **Ritverktyget, utan AI.** *(klart)*
+2. **AI:n konstruerar åt dig** från en beskrivning eller en hel plan. *(klart)*
+3. **Kompletta konstruktioner i 3D.** Riktiga komponenter (sensorer, motorer, fläktar, filter, datorkort), tre ritningsvyer och en 3D-vy, kopplingsschema, monteringssteg och en dellista med kostnad. *(klart)*
+4. **Prata vidare och ändra**, t.ex. "byt till en starkare motor", med ångra och historik.
+5. **Export till PDF.**
+6. **Kod till roboten eller mätaren**, skriven av AI:n.
 
 ## Kom igång
 
@@ -28,12 +30,14 @@ npm test        # kör de automatiska testerna
    ```
 3. Starta om appen med `npm run dev`.
 
-`.env.local` laddas aldrig upp till GitHub, och nyckeln skickas aldrig till webbläsaren. Bara appens lilla server på din dator använder den (`server/`). Varje konstruktion kostar ungefär några kronor.
+`.env.local` laddas aldrig upp till GitHub, och nyckeln skickas aldrig till webbläsaren. Bara appens lilla server på din dator använder den (`server/`). En stor konstruktion kostar ungefär 2–10 kronor i AI-anrop.
 
 ## Så fungerar det
 
-- Varje ritning är **data**, inte en bild: en lista med delar och deras mått i millimeter (se `src/model.ts`). Det gör att AI:n senare kan läsa och skriva ritningar exakt.
-- `src/Canvas.tsx` ritar upp datan och hanterar musen.
+- Varje konstruktion är **data**, inte en bild: en lista med 3D-delar (lådor och cylindrar) med position, mått i millimeter, kategori, modell och pris (se `src/model.ts`). Ritningsvyerna, 3D-vyn och dellistan räknas ut ur samma data.
+- `src/Canvas.tsx` ritar en ritningsvy (framifrån, från sidan eller ovanifrån) och hanterar musen.
+- `src/ThreeView.tsx` är 3D-vyn (three.js).
+- `src/InfoPanels.tsx` visar dellistan med kostnad och AI:ns kopplingar och monteringssteg.
 - `src/PropertiesPanel.tsx` är panelen där du ändrar mått.
 - `src/storage.ts` sparar ritningen i webbläsaren och som `.byygg.json`-filer.
 - `src/AiPanel.tsx` är rutan där du ber AI:n konstruera.
@@ -43,8 +47,9 @@ npm test        # kör de automatiska testerna
 
 | Tangent | Gör |
 | --- | --- |
+| 1–5 | Byt vy: alla, 3D, framifrån, från sidan, ovanifrån |
 | V | Markera och flytta |
-| R / C / L | Rita rektangel, cirkel eller linje |
+| B / C | Rita låda eller cylinder i en ritningsvy |
 | Delete | Ta bort markerad del |
 | Esc | Avmarkera |
 | Scrollhjul | Zooma |

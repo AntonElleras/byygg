@@ -48,7 +48,7 @@ export function aiPlugin(env: Record<string, string>): Plugin {
           const started = Date.now()
           const result = await construct(client.beta.messages, body)
           console.log(
-            `[byygg] Konstruerade "${result.drawing.name}" med ${result.drawing.shapes.length} delar på ${Math.round((Date.now() - started) / 1000)} s`,
+            `[byygg] Konstruerade "${result.drawing.name}" med ${result.drawing.parts.length} delar på ${Math.round((Date.now() - started) / 1000)} s`,
           )
           send(200, result)
         } catch (err) {
