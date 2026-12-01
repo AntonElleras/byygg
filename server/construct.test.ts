@@ -1,35 +1,56 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { describe, expect, it, vi } from 'vitest'
-import { ConstructError, type ParseClient, ConstructionSchema, MODEL, construct, readRequest } from './construct'
+import { ConstructError, ConstructionSchema, MODEL, type StreamClient, construct, readRequest } from './construct'
 
-type Parsed = {
+type Final = {
   stop_reason: string
   parsed_output: unknown
 }
 
-function fakeClient(result: Parsed | Error) {
-  const parse = vi.fn(async () => {
-    if (result instanceof Error) throw result
-    return result
-  })
-  return { client: { parse } as unknown as ParseClient, parse }
+function fakeClient(result: Final | Error) {
+  const stream = vi.fn(() => ({
+    finalMessage: async () => {
+      if (result instanceof Error) throw result
+      return result
+    },
+  }))
+  return { client: { stream } as unknown as StreamClient, stream }
 }
 
+const part = (over: Record<string, unknown>) => ({
+  name: 'Del',
+  category: 'stomme',
+  kind: 'box',
+  axis: 'z',
+  spec: '',
+  material: '',
+  price: 0,
+  x: 0,
+  y: 0,
+  z: 0,
+  sx: 10,
+  sy: 10,
+  sz: 10,
+  ...over,
+})
+
 const goodOutput = {
-  name: 'Fästplåt',
-  summary: 'En fästplåt med fyra hål.',
-  assumptions: ['Jag valde 3 mm stålplåt.'],
-  shapes: [
-    { type: 'rect', name: 'Plåt', material: 'Stålplåt 3 mm', x: 0, y: 0, width: 80, height: 40 },
-    { type: 'circle', name: 'Hål Ø5', material: '', cx: 10, cy: 10, r: 2.5 },
+  name: 'Luftmätare',
+  summary: 'Mäter partiklar och visar dem på en skärm.',
+  assumptions: ['Jag valde ESP32 eftersom den har wifi.'],
+  parts: [
+    part({ name: 'Bottenplatta', material: 'PLA (3D-utskrift)', sx: 120, sy: 80, sz: 3 }),
+    part({ name: 'Partikelsensor', category: 'elektronik', spec: 'Plantower PMS5003', price: 249, z: 3, sx: 50, sy: 38, sz: 21 }),
   ],
+  connections: [{ from: 'Partikelsensor', to: 'ESP32', description: 'TX → GPIO16' }],
+  assembly: ['Skriv ut bottenplattan.'],
 }
 
 describe('readRequest', () => {
   it('kräver en beskrivning', () => {
     expect(() => readRequest({ prompt: '   ' })).toThrow(ConstructError)
     expect(() => readRequest(null)).toThrow(ConstructError)
-    expect(readRequest({ prompt: ' En hylla ' })).toEqual({ prompt: 'En hylla' })
+    expect(readRequest({ prompt: ' En robot ' })).toEqual({ prompt: 'En robot' })
   })
 
   it('stoppar för långa beskrivningar', () => {
@@ -38,22 +59,25 @@ describe('readRequest', () => {
 })
 
 describe('construct', () => {
-  it('skickar beskrivningen och returnerar en kontrollerad ritning', async () => {
-    const { client, parse } = fakeClient({ stop_reason: 'end_turn', parsed_output: goodOutput })
-    const res = await construct(client, { prompt: 'Fästplåt 80×40 med fyra hål' })
+  it('skickar beskrivningen och returnerar en kontrollerad konstruktion', async () => {
+    const { client, stream } = fakeClient({ stop_reason: 'end_turn', parsed_output: goodOutput })
+    const { drawing } = await construct(client, { prompt: 'En luftmätare' })
 
-    expect(res.drawing.name).toBe('Fästplåt')
-    expect(res.drawing.shapes).toHaveLength(2)
-    expect(res.drawing.shapes.every((s) => s.id)).toBe(true)
-    expect(res.assumptions).toEqual(['Jag valde 3 mm stålplåt.'])
+    expect(drawing.name).toBe('Luftmätare')
+    expect(drawing.parts).toHaveLength(2)
+    expect(drawing.parts.every((p) => p.id)).toBe(true)
+    expect(drawing.parts[1]).toMatchObject({ spec: 'Plantower PMS5003', price: 249, category: 'elektronik' })
+    expect(drawing.connections).toHaveLength(1)
+    expect(drawing.assembly).toEqual(['Skriv ut bottenplattan.'])
+    expect(drawing.assumptions).toEqual(['Jag valde ESP32 eftersom den har wifi.'])
 
-    const params = (parse.mock.calls[0] as unknown[])[0] as Record<string, unknown>
+    const params = (stream.mock.calls[0] as unknown[])[0] as Record<string, unknown>
     expect(params.model).toBe(MODEL)
-    expect(params.messages).toEqual([{ role: 'user', content: 'Fästplåt 80×40 med fyra hål' }])
+    expect(params.messages).toEqual([{ role: 'user', content: 'En luftmätare' }])
   })
 
-  it('stoppar en ritning som inte går att använda', async () => {
-    const bad = { ...goodOutput, shapes: [{ type: 'rect', name: '', material: '', x: 0, y: 0, width: -5, height: 1 }] }
+  it('stoppar en konstruktion som inte går att använda', async () => {
+    const bad = { ...goodOutput, parts: [part({ sx: -5 })] }
     const { client } = fakeClient({ stop_reason: 'end_turn', parsed_output: bad })
     await expect(construct(client, { prompt: 'x' })).rejects.toThrow(/innehöll fel/)
   })

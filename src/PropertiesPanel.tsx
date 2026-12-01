@@ -1,105 +1,157 @@
-// Panelen till höger: ändra mått, namn och material på den markerade delen,
-// eller se en lista över alla delar när inget är markerat.
+// Panelen "Delar": ändra mått, position, material och modell på den markerade
+// delen, eller se en lista över alla delar när inget är markerat.
 
 import { useEffect, useState } from 'react'
-import { type Drawing, type Shape, TYPE_LABEL, describeShape, lineLength, round1 } from './model'
+import {
+  type Axis,
+  CATEGORIES,
+  CATEGORY_LABEL,
+  type Category,
+  type Drawing,
+  type Part,
+  cylinderDims,
+  describePart,
+  round1,
+  setCylinderDims,
+} from './model'
 
 interface Props {
   drawing: Drawing
-  selected: Shape | null
-  onChange: (s: Shape) => void
+  selected: Part | null
+  onChange: (p: Part) => void
   onDelete: (id: string) => void
   onDuplicate: (id: string) => void
   onSelect: (id: string) => void
   onRename: (name: string) => void
 }
 
+const AXIS_LABEL: Record<Axis, string> = { x: 'Sidled (x)', y: 'Djupled (y)', z: 'Höjdled (z)' }
+
 export function PropertiesPanel({ drawing, selected, onChange, onDelete, onDuplicate, onSelect, onRename }: Props) {
   if (!selected) {
     return (
       <section className="panel">
-        <TextField label="Ritningens namn" value={drawing.name} onCommit={onRename} />
-        <h2>Delar ({drawing.shapes.length})</h2>
-        {drawing.shapes.length === 0 ? (
+        <TextField label="Konstruktionens namn" value={drawing.name} onCommit={onRename} />
+        <h2>Delar ({drawing.parts.length})</h2>
+        {drawing.parts.length === 0 ? (
           <p className="hint">
-            Välj <b>Rektangel</b>, <b>Cirkel</b> eller <b>Linje</b> i verktygsfältet och dra på ritytan för att
-            rita. Klicka sedan på en del för att ändra dess mått.
+            Låt AI:n konstruera något, eller välj en ritningsvy och rita med <b>Låda</b> eller <b>Cylinder</b>. Klicka
+            sedan på en del för att ändra den.
           </p>
         ) : (
-          <ul className="part-list">
-            {drawing.shapes.map((s) => (
-              <li key={s.id}>
-                <button onClick={() => onSelect(s.id)}>
-                  {describeShape(s)}
-                  {s.material && <span className="muted"> · {s.material}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
+          CATEGORIES.filter((c) => drawing.parts.some((p) => p.category === c)).map((c) => (
+            <div key={c}>
+              <h3>
+                <span className={`swatch cat-${c.replace('/', '-')}`} /> {CATEGORY_LABEL[c]}
+              </h3>
+              <ul className="part-list">
+                {drawing.parts
+                  .filter((p) => p.category === c)
+                  .map((p) => (
+                    <li key={p.id}>
+                      <button onClick={() => onSelect(p.id)}>
+                        {describePart(p)}
+                        {p.spec && <span className="muted"> · {p.spec}</span>}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))
         )}
       </section>
     )
   }
 
-  const s = selected
-  const set = (patch: Partial<Shape>) => onChange({ ...s, ...patch } as Shape)
+  const p = selected
+  const set = (patch: Partial<Part>) => onChange({ ...p, ...patch })
 
   return (
     <section className="panel">
-      <h2>{TYPE_LABEL[s.type]}</h2>
-      <TextField label="Namn" value={s.name} placeholder="t.ex. Bottenplatta" onCommit={(name) => set({ name })} />
+      <h2>{p.kind === 'box' ? 'Låda' : 'Cylinder'}</h2>
+      <TextField label="Namn" value={p.name} placeholder="t.ex. Bottenplatta" onCommit={(name) => set({ name })} />
+      <label className="field wide">
+        <span>Kategori</span>
+        <select value={p.category} onChange={(e) => set({ category: e.target.value as Category })}>
+          {CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {CATEGORY_LABEL[c]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <TextField
+        label="Modell / specifikation"
+        value={p.spec}
+        placeholder="t.ex. Plantower PMS5003"
+        onCommit={(spec) => set({ spec })}
+      />
       <TextField
         label="Material"
-        value={s.material}
-        placeholder="t.ex. Plywood 12 mm"
+        value={p.material}
+        placeholder="t.ex. Plywood björk 6 mm"
         onCommit={(material) => set({ material })}
       />
-
-      <h3>Mått (mm)</h3>
       <div className="fields">
-        {s.type === 'rect' && (
-          <>
-            <NumberField label="X" value={s.x} onCommit={(x) => set({ x })} />
-            <NumberField label="Y" value={s.y} onCommit={(y) => set({ y })} />
-            <NumberField label="Bredd" value={s.width} min={0.1} onCommit={(width) => set({ width })} />
-            <NumberField label="Höjd" value={s.height} min={0.1} onCommit={(height) => set({ height })} />
-          </>
-        )}
-        {s.type === 'circle' && (
-          <>
-            <NumberField label="Mitt X" value={s.cx} onCommit={(cx) => set({ cx })} />
-            <NumberField label="Mitt Y" value={s.cy} onCommit={(cy) => set({ cy })} />
-            <NumberField label="Diameter Ø" value={s.r * 2} min={0.1} onCommit={(d) => set({ r: d / 2 })} />
-          </>
-        )}
-        {s.type === 'line' && (
-          <>
-            <NumberField label="Start X" value={s.x1} onCommit={(x1) => set({ x1 })} />
-            <NumberField label="Start Y" value={s.y1} onCommit={(y1) => set({ y1 })} />
-            <NumberField label="Slut X" value={s.x2} onCommit={(x2) => set({ x2 })} />
-            <NumberField label="Slut Y" value={s.y2} onCommit={(y2) => set({ y2 })} />
-            <NumberField
-              label="Längd"
-              value={lineLength(s)}
-              min={0.1}
-              onCommit={(len) => {
-                // Behåll riktningen och startpunkten, flytta slutpunkten.
-                const cur = lineLength(s) || 1
-                const k = len / cur
-                set({ x2: s.x1 + (s.x2 - s.x1) * k, y2: s.y1 + (s.y2 - s.y1) * k })
-              }}
-            />
-          </>
-        )}
+        <NumberField label="Pris/st (kr)" value={p.price} min={0} onCommit={(price) => set({ price })} />
       </div>
 
+      <h3>Position (mm)</h3>
+      <div className="fields three">
+        <NumberField label="X" value={p.x} onCommit={(x) => set({ x })} />
+        <NumberField label="Y" value={p.y} onCommit={(y) => set({ y })} />
+        <NumberField label="Z" value={p.z} onCommit={(z) => set({ z })} />
+      </div>
+
+      <h3>Storlek (mm)</h3>
+      {p.kind === 'box' ? (
+        <div className="fields three">
+          <NumberField label="Bredd" value={p.sx} min={0.1} onCommit={(sx) => set({ sx })} />
+          <NumberField label="Djup" value={p.sy} min={0.1} onCommit={(sy) => set({ sy })} />
+          <NumberField label="Höjd" value={p.sz} min={0.1} onCommit={(sz) => set({ sz })} />
+        </div>
+      ) : (
+        <>
+          <div className="fields">
+            <NumberField
+              label="Diameter Ø"
+              value={cylinderDims(p).diameter}
+              min={0.1}
+              onCommit={(d) => onChange(setCylinderDims(p, d, cylinderDims(p).length))}
+            />
+            <NumberField
+              label="Längd"
+              value={cylinderDims(p).length}
+              min={0.1}
+              onCommit={(l) => onChange(setCylinderDims(p, cylinderDims(p).diameter, l))}
+            />
+          </div>
+          <label className="field wide">
+            <span>Riktning</span>
+            <select
+              value={p.axis}
+              onChange={(e) => {
+                const { diameter, length } = cylinderDims(p)
+                onChange(setCylinderDims({ ...p, axis: e.target.value as Axis }, diameter, length))
+              }}
+            >
+              {(['x', 'y', 'z'] as Axis[]).map((a) => (
+                <option key={a} value={a}>
+                  {AXIS_LABEL[a]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+
       <div className="actions">
-        <button onClick={() => onDuplicate(s.id)}>Duplicera</button>
-        <button className="danger" onClick={() => onDelete(s.id)}>
+        <button onClick={() => onDuplicate(p.id)}>Duplicera</button>
+        <button className="danger" onClick={() => onDelete(p.id)}>
           Ta bort
         </button>
       </div>
-      <p className="hint">Tips: dra delen på ritytan för att flytta den. Delete tar bort, Esc avmarkerar.</p>
+      <p className="hint">Tips: dra delen i en ritningsvy för att flytta den. Delete tar bort, Esc avmarkerar.</p>
     </section>
   )
 }

@@ -1,73 +1,89 @@
 import { useEffect, useRef, useState } from 'react'
 import './App.css'
-import { Canvas, type Tool, type View, fitView } from './Canvas'
-import { type Drawing, type Shape, drawingBounds, emptyDrawing, moveShape, newId } from './model'
 import { AiPanel } from './AiPanel'
+import { Canvas, type Tool } from './Canvas'
+import { BomPanel, InfoPanel } from './InfoPanels'
+import { type Drawing, type Part, type ViewName, VIEW_LABEL, emptyDrawing, movePart, newId } from './model'
 import { PropertiesPanel } from './PropertiesPanel'
 import { downloadDrawing, loadAutosave, readDrawingFile, saveAutosave } from './storage'
+import { ThreeView } from './ThreeView'
+
+type Layout = '3d' | ViewName | 'all'
+
+const LAYOUTS: { id: Layout; label: string; key: string }[] = [
+  { id: 'all', label: 'Alla vyer', key: '1' },
+  { id: '3d', label: '3D', key: '2' },
+  { id: 'front', label: VIEW_LABEL.front, key: '3' },
+  { id: 'side', label: VIEW_LABEL.side, key: '4' },
+  { id: 'top', label: VIEW_LABEL.top, key: '5' },
+]
 
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: 'select', label: 'Markera', key: 'V' },
-  { id: 'rect', label: 'Rektangel', key: 'R' },
-  { id: 'circle', label: 'Cirkel', key: 'C' },
-  { id: 'line', label: 'Linje', key: 'L' },
+  { id: 'box', label: 'Låda', key: 'B' },
+  { id: 'cylinder', label: 'Cylinder', key: 'C' },
 ]
+
+type SideTab = 'parts' | 'bom' | 'info'
 
 const SNAP_OPTIONS = [0, 1, 5, 10]
 
 export default function App() {
   const [drawing, setDrawing] = useState<Drawing>(loadAutosave)
+  const [layout, setLayout] = useState<Layout>('all')
   const [tool, setTool] = useState<Tool>('select')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [snapStep, setSnapStep] = useState(5)
   const [showDims, setShowDims] = useState(true)
-  const [view, setView] = useState<View>({ x: -20, y: -20, scale: 3 })
+  const [newDepth, setNewDepth] = useState(20)
+  const [fitSignal, setFitSignal] = useState(0)
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Ritningen innan AI:n ersatte den, så att du kan ångra.
+  const [sideTab, setSideTab] = useState<SideTab>('parts')
+  // Konstruktionen innan AI:n ersatte den, så att du kan ångra.
   const [beforeAi, setBeforeAi] = useState<Drawing | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const canvasBox = useRef<HTMLDivElement>(null)
 
   useEffect(() => saveAutosave(drawing), [drawing])
 
-  const selected = drawing.shapes.find((s) => s.id === selectedId) ?? null
+  const selected = drawing.parts.find((s) => s.id === selectedId) ?? null
+  const fit = () => setFitSignal((n) => n + 1)
 
-  function update(fn: (shapes: Shape[]) => Shape[]) {
-    setDrawing((d) => ({ ...d, shapes: fn(d.shapes) }))
+  function update(fn: (parts: Part[]) => Part[]) {
+    setDrawing((d) => ({ ...d, parts: fn(d.parts) }))
   }
-  const replaceShape = (s: Shape) => update((shapes) => shapes.map((x) => (x.id === s.id ? s : x)))
-  const deleteShape = (id: string) => {
-    update((shapes) => shapes.filter((x) => x.id !== id))
+  const replacePart = (p: Part) => update((parts) => parts.map((x) => (x.id === p.id ? p : x)))
+  const deletePart = (id: string) => {
+    update((parts) => parts.filter((x) => x.id !== id))
     setSelectedId(null)
   }
-  const duplicateShape = (id: string) => {
-    const s = drawing.shapes.find((x) => x.id === id)
-    if (!s) return
-    const copy = { ...moveShape(s, 10, 10), id: newId() }
-    update((shapes) => [...shapes, copy])
+  const duplicatePart = (id: string) => {
+    const p = drawing.parts.find((x) => x.id === id)
+    if (!p) return
+    const copy = { ...movePart(p, 10, 0, 10), id: newId() }
+    update((parts) => [...parts, copy])
     setSelectedId(copy.id)
   }
-
-  function fit(d: Drawing = drawing) {
-    const el = canvasBox.current
-    if (el) setView(fitView(drawingBounds(d), el.clientWidth, el.clientHeight))
+  const select = (id: string | null) => {
+    setSelectedId(id)
+    if (id) setSideTab('parts')
   }
 
-  // Visa hela ritningen när appen startar.
-  useEffect(() => {
+  function replaceDrawing(d: Drawing) {
+    setDrawing(d)
+    setSelectedId(null)
+    setTool('select')
     fit()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }
 
   // Kortkommandon (inte när du skriver i ett textfält).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || e.ctrlKey || e.metaKey || e.altKey) return
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
         e.preventDefault()
-        deleteShape(selectedId)
+        deletePart(selectedId)
         return
       }
       if (e.key === 'Escape') {
@@ -75,67 +91,127 @@ export default function App() {
         setTool('select')
         return
       }
-      const match = TOOLS.find((x) => x.key === e.key.toUpperCase())
-      if (match) setTool(match.id)
+      const t2 = TOOLS.find((x) => x.key === e.key.toUpperCase())
+      if (t2) setTool(t2.id)
+      const l = LAYOUTS.find((x) => x.key === e.key)
+      if (l) setLayout(l.id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
   function newDrawing() {
-    if (drawing.shapes.length > 0 && !window.confirm('Börja om med en tom ritning? Spara först om du vill behålla den.')) {
+    if (drawing.parts.length > 0 && !window.confirm('Börja om med en tom konstruktion? Spara först om du vill behålla den.')) {
       return
     }
-    setDrawing(emptyDrawing())
-    setSelectedId(null)
-    fit(emptyDrawing())
+    replaceDrawing(emptyDrawing())
   }
 
   async function openFile(file: File) {
     try {
-      const d = await readDrawingFile(file)
-      setDrawing(d)
-      setSelectedId(null)
+      replaceDrawing(await readDrawingFile(file))
       setError(null)
-      fit(d)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Kunde inte öppna filen')
     }
   }
 
+  const canvasProps = {
+    drawing,
+    tool,
+    snapStep,
+    showDims,
+    selectedId,
+    newDepth,
+    fitSignal,
+    onSelect: select,
+    onAddPart: (p: Part) => {
+      update((parts) => [...parts, p])
+      select(p.id)
+    },
+    onReplacePart: replacePart,
+    onCursor: setCursor,
+  }
+
+  const view2d = (v: ViewName, label = true) => (
+    <div className="view-cell" key={v}>
+      {label && <div className="view-label">{VIEW_LABEL[v]}</div>}
+      <Canvas {...canvasProps} viewName={v} />
+    </div>
+  )
+  const view3d = (
+    <div className="view-cell" key="3d">
+      <div className="view-label">3D: dra för att snurra</div>
+      <ThreeView drawing={drawing} selectedId={selectedId} onSelect={select} fitSignal={fitSignal} />
+    </div>
+  )
+  const has2d = layout !== '3d'
+
   return (
     <div className="app">
       <header className="toolbar">
         <span className="logo">Byygg</span>
-        <div className="group" role="group" aria-label="Verktyg">
-          {TOOLS.map((t) => (
+        <div className="group" role="group" aria-label="Vy">
+          {LAYOUTS.map((l) => (
             <button
-              key={t.id}
-              className={tool === t.id ? 'active' : ''}
-              onClick={() => setTool(t.id)}
-              title={`${t.label} (${t.key})`}
-              aria-pressed={tool === t.id}
+              key={l.id}
+              className={layout === l.id ? 'active' : ''}
+              onClick={() => setLayout(l.id)}
+              title={`${l.label} (${l.key})`}
+              aria-pressed={layout === l.id}
             >
-              {t.label}
+              {l.label}
             </button>
           ))}
         </div>
+        {has2d && (
+          <div className="group" role="group" aria-label="Verktyg">
+            {TOOLS.map((t) => (
+              <button
+                key={t.id}
+                className={tool === t.id ? 'active' : ''}
+                onClick={() => setTool(t.id)}
+                title={`${t.label} (${t.key})`}
+                aria-pressed={tool === t.id}
+              >
+                {t.label}
+              </button>
+            ))}
+            {tool !== 'select' && (
+              <label className="inline" title="Hur djup en ny del blir, vinkelrätt mot vyn">
+                Djup
+                <input
+                  className="small-input"
+                  type="number"
+                  min={1}
+                  value={newDepth}
+                  onChange={(e) => setNewDepth(Math.max(1, Number(e.target.value) || 1))}
+                />
+                mm
+              </label>
+            )}
+          </div>
+        )}
         <div className="group">
-          <label className="inline">
-            Snäpp
-            <select value={snapStep} onChange={(e) => setSnapStep(Number(e.target.value))}>
-              {SNAP_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {s === 0 ? 'Av' : `${s} mm`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="inline">
-            <input type="checkbox" checked={showDims} onChange={(e) => setShowDims(e.target.checked)} />
-            Visa mått
-          </label>
-          <button onClick={() => fit()}>Visa allt</button>
+          {has2d && (
+            <>
+              <label className="inline">
+                Snäpp
+                <select value={snapStep} onChange={(e) => setSnapStep(Number(e.target.value))}>
+                  {SNAP_OPTIONS.map((s) => (
+                    <option key={s} value={s}>
+                      {s === 0 ? 'Av' : `${s} mm`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline">
+                <input type="checkbox" checked={showDims} onChange={(e) => setShowDims(e.target.checked)} />
+                Mått
+              </label>
+            </>
+          )}
+          <button onClick={fit}>Visa allt</button>
         </div>
         <div className="group right">
           <button onClick={newDrawing}>Ny</button>
@@ -165,58 +241,67 @@ export default function App() {
       )}
 
       <main className="workspace">
-        <div className="canvas-box" ref={canvasBox}>
-          <Canvas
-            drawing={drawing}
-            tool={tool}
-            snapStep={snapStep}
-            showDims={showDims}
-            selectedId={selectedId}
-            view={view}
-            onViewChange={setView}
-            onSelect={setSelectedId}
-            onAddShape={(s) => {
-              update((shapes) => [...shapes, s])
-              setSelectedId(s.id)
-            }}
-            onReplaceShape={replaceShape}
-            onCursor={setCursor}
-          />
+        <div className="canvas-box">
+          <div className={`views layout-${layout}`}>
+            {layout === 'all' && [view2d('front'), view2d('side'), view2d('top'), view3d]}
+            {layout === '3d' && view3d}
+            {(layout === 'front' || layout === 'side' || layout === 'top') && view2d(layout)}
+          </div>
           <div className="status">
-            {cursor ? `X ${cursor.x}  Y ${cursor.y} mm` : 'Scrolla för att zooma, dra i bakgrunden för att flytta vyn'}
+            {cursor ? `${cursor.x}, ${cursor.y} mm` : 'Scrolla för att zooma, dra i bakgrunden för att flytta vyn'}
           </div>
         </div>
         <aside className="sidebar">
           <AiPanel
             canUndo={beforeAi !== null}
+            onShowInfo={() => setSideTab('info')}
             onConstructed={(d) => {
               setBeforeAi(drawing)
-              setDrawing(d)
-              setSelectedId(null)
-              setTool('select')
-              fit(d)
+              replaceDrawing(d)
+              setLayout('all')
             }}
             onUndo={() => {
               if (!beforeAi) return
-              setDrawing(beforeAi)
-              setSelectedId(null)
-              fit(beforeAi)
+              replaceDrawing(beforeAi)
               setBeforeAi(null)
             }}
           />
-          <PropertiesPanel
-          key={selectedId ?? 'none'}
-          drawing={drawing}
-          selected={selected}
-          onChange={replaceShape}
-          onDelete={deleteShape}
-          onDuplicate={duplicateShape}
-          onSelect={(id) => {
-            setSelectedId(id)
-            setTool('select')
-          }}
-          onRename={(name) => setDrawing((d) => ({ ...d, name: name.trim() || 'Namnlös ritning' }))}
-          />
+          <nav className="tabs" role="tablist">
+            {(
+              [
+                ['parts', `Delar (${drawing.parts.length})`],
+                ['bom', 'Dellista & kostnad'],
+                ['info', 'Info'],
+              ] as [SideTab, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={sideTab === id}
+                className={sideTab === id ? 'active' : ''}
+                onClick={() => setSideTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </nav>
+          {sideTab === 'parts' && (
+            <PropertiesPanel
+              key={selectedId ?? 'none'}
+              drawing={drawing}
+              selected={selected}
+              onChange={replacePart}
+              onDelete={deletePart}
+              onDuplicate={duplicatePart}
+              onSelect={(id) => {
+                select(id)
+                setTool('select')
+              }}
+              onRename={(name) => setDrawing((d) => ({ ...d, name: name.trim() || 'Namnlös konstruktion' }))}
+            />
+          )}
+          {sideTab === 'bom' && <BomPanel drawing={drawing} />}
+          {sideTab === 'info' && <InfoPanel drawing={drawing} />}
         </aside>
       </main>
     </div>
