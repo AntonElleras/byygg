@@ -11,6 +11,20 @@ Ett ritverktyg för ingenjörsritningar där AI:n kan konstruera åt dig, och d�
 5. **Export till PDF.**
 6. **Kod till roboten eller mätaren**, skriven av AI:n.
 
+## Använda appen på nätet (Vercel)
+
+Appen kan ligga på nätet så att du bara öppnar en länk. Den uppdateras automatiskt varje gång något mergas till `main`.
+
+1. Logga in på [vercel.com](https://vercel.com) med ditt GitHub-konto och välj **Add New → Project**. Importera repot **byygg** (ge Vercel tillgång till det om du blir tillfrågad).
+2. Under **Environment Variables**, innan du trycker på Deploy, lägger du till:
+   - `ANTHROPIC_API_KEY` = din API-nyckel
+   - `APP_PASSWORD` = ett lösenord du hittar på. Det krävs för att använda AI:n, så att ingen annan kan spendera dina pengar.
+3. Tryck på **Deploy**. Efter någon minut får du en länk, till exempel `byygg-xxxx.vercel.app`.
+
+Första gången du använder AI:n frågar appen efter lösenordet och kommer sedan ihåg det i webbläsaren. Själva ritverktyget fungerar utan lösenord, men det är bara AI:n som kostar pengar.
+
+Serverfunktionen ligger i `api/construct.ts` och får köra i upp till 5 minuter (`vercel.json`).
+
 ## Kom igång
 
 Du behöver [Node.js](https://nodejs.org) (version 20 eller senare).
