@@ -5,7 +5,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
 import { z } from 'zod'
-import { CATEGORIES, type Drawing, DrawingFormatError, parseDrawing } from '../src/model'
+import { CATEGORIES, type Drawing, DrawingFormatError, parseDrawing } from '../src/model.js'
 
 export const MODEL = 'claude-opus-5-5'
 
@@ -140,7 +140,7 @@ export async function construct(client: StreamClient, req: ConstructRequest): Pr
 
 function toConstructError(err: unknown): ConstructError {
   if (err instanceof Anthropic.AuthenticationError) {
-    return new ConstructError('API-nyckeln fungerar inte. Kontrollera ANTHROPIC_API_KEY i filen .env.local.', 401)
+    return new ConstructError('API-nyckeln fungerar inte. Kontrollera ANTHROPIC_API_KEY (i .env.local på datorn eller under Environment Variables i Vercel).', 401)
   }
   if (err instanceof Anthropic.PermissionDeniedError) {
     return new ConstructError('API-nyckeln saknar behörighet. Kontrollera kontot på console.anthropic.com.', 403)
